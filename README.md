@@ -18,7 +18,7 @@ It draws the window with both rails, lets you drag either rail, and has open / s
 
 1. In Home Assistant open **HACS**.
 2. Open the three-dot menu and choose **Custom repositories**.
-3. Add `https://github.com/YOUR-USER/dual-shade-card` with type **Dashboard**.
+3. Add `https://github.com/HenrikHills/dual-shade-card` with type **Dashboard**.
 4. Find **Dual Shade Card** in HACS and click **Download**.
 5. Hard-refresh the browser (Ctrl+Shift+R). HACS normally adds the resource for you. If the card isn't found, add `/hacsfiles/dual-shade-card/dual-shade-card.js` as a **JavaScript module** under *Settings → Dashboards → ⋮ → Resources*.
 
