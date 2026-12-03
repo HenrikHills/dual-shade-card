@@ -276,10 +276,13 @@ class DualShadeCard extends HTMLElement {
     if (!this._built) return;
     const p = this._pos();
     const t = Math.round(p.t), b = Math.round(p.b);
+    // Draw with the rails never crossing, even if the reported positions overlap
+    // (e.g. a wrong invert_top setting).
+    const bd = Math.min(b, 100 - t);
     this._fab.style.top = t + "%";
-    this._fab.style.height = Math.max(0, 100 - t - b) + "%";
+    this._fab.style.height = Math.max(0, 100 - t - bd) + "%";
     this._ht.style.top = t + "%";
-    this._hb.style.top = (100 - b) + "%";
+    this._hb.style.top = (100 - bd) + "%";
     const d = describeShade(p, this._hass, this._c);
     this._state.textContent = d.label;
     this._sub.textContent = tr(this._hass, this._c, "sub", { t, b });
@@ -453,7 +456,7 @@ class DualShadeTile extends HTMLElement {
     if (!this._built) return;
     const d = describeShade(this._positions(), this._hass, this._c);
     this._f.style.top = d.t + "%";
-    this._f.style.height = Math.max(0, 100 - d.t - d.b) + "%";
+    this._f.style.height = Math.max(0, 100 - d.t - Math.min(d.b, 100 - d.t)) + "%";
     this._s.textContent = d.label;
   }
 
