@@ -1,3 +1,4 @@
+# Disclaimer - Entirely vibecoded
 # Dual Shade Card
 
 A Home Assistant dashboard card for **top-down / bottom-up (plissé / honeycomb) shades** that show up as **two cover entities**: one for the top rail and one for the bottom rail.
