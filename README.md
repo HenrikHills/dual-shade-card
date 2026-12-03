@@ -91,7 +91,8 @@ show_buttons: true
 | Option | Default | Description |
 | --- | --- | --- |
 | `hide_name` | `false` | Hide the title row |
-| `show_top_controls` | `false` | Extra open / stop / close row for the top rail only (arrows are reversed, since the top rail opens by moving down) |
+| `show_top_controls` | `false` | Show separate open / stop / close rows for the top rail and the bottom rail, instead of the single row that controls both. The top row's arrows are reversed, since the top rail opens by moving down |
+| `show_both_controls` | `false` | With `show_top_controls`, also show a row that controls both rails (open clears the window) |
 
 Defaults: tap = `more-info`, hold = `none`.
 

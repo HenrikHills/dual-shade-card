@@ -162,12 +162,18 @@ class DualShadeCard extends HTMLElement {
           <div class="win"><div class="fab"></div></div>
           <div class="rails"><div class="h ht"></div><div class="h hb"></div></div>
         </div></div>
-        ${c.show_top_controls ? `<div class="cap">${tr(this._hass, c, "lbl_bottom")}</div>` : ""}
+        ${c.show_top_controls ? `<div class="cap">${tr(this._hass, c, "lbl_bottom")}</div>
+        <div class="row">
+          <button class="btn sm" data-a="bot-open"><ha-icon icon="mdi:arrow-up"></ha-icon>${tr(this._hass, c, "btn_open")}</button>
+          <button class="btn sm" data-a="bot-stop"><ha-icon icon="mdi:stop"></ha-icon>${tr(this._hass, c, "btn_stop")}</button>
+          <button class="btn sm" data-a="bot-close"><ha-icon icon="mdi:arrow-down"></ha-icon>${tr(this._hass, c, "btn_close")}</button>
+        </div>` : ""}
+        ${(!c.show_top_controls || c.show_both_controls) ? `${c.show_top_controls ? `<div class="cap">${tr(this._hass, c, "lbl_both")}</div>` : ""}
         <div class="row">
           <button class="btn" data-a="open"><ha-icon icon="mdi:arrow-up"></ha-icon>${tr(this._hass, c, "btn_open")}</button>
           <button class="btn" data-a="stop"><ha-icon icon="mdi:stop"></ha-icon>${tr(this._hass, c, "btn_stop")}</button>
           <button class="btn" data-a="close"><ha-icon icon="mdi:arrow-down"></ha-icon>${tr(this._hass, c, "btn_close")}</button>
-        </div>
+        </div>` : ""}
       </ha-card>`;
     const q = (s) => this.shadowRoot.querySelector(s);
     this._win = q(".win"); this._fab = q(".fab"); this._ht = q(".ht"); this._hb = q(".hb");
@@ -181,6 +187,9 @@ class DualShadeCard extends HTMLElement {
       else if (a === "top-open") { const b = Math.round(this._pos().b); this._apply(100 - b, b); }
       else if (a === "top-close") this._apply(0, Math.round(this._pos().b));
       else if (a === "top-stop") this._stopTop();
+      else if (a === "bot-open") { const t = Math.round(this._pos().t); this._apply(t, 100 - t); }
+      else if (a === "bot-close") this._apply(Math.round(this._pos().t), 0);
+      else if (a === "bot-stop") this._stopBottom();
       else this._stop();
     }));
     this._bindActions(q(".hdr"));
@@ -265,6 +274,13 @@ class DualShadeCard extends HTMLElement {
   _call(entity, position) {
     if (entity === this._c.entity_top) position = flipTop(this._c, position);
     return this._hass.callService("cover", "set_cover_position", { entity_id: entity, position });
+  }
+
+  _stopBottom() {
+    this._seq++;
+    this._pending = null;
+    this._hass.callService("cover", "stop_cover", { entity_id: this._c.entity_bottom });
+    this._update();
   }
 
   _stopTop() {
@@ -461,6 +477,7 @@ class DualShadeEditor extends HTMLElement {
         { name: "entity_bottom", required: true, selector: { entity: { domain: "cover" } } },
         { name: "invert_top", selector: { boolean: {} } },
         { name: "show_top_controls", selector: { boolean: {} } },
+        { name: "show_both_controls", selector: { boolean: {} } },
         { name: "hide_name", selector: { boolean: {} } },
         { name: "tap_action", selector: { ui_action: {} } },
         { name: "hold_action", selector: { ui_action: {} } },
@@ -468,7 +485,7 @@ class DualShadeEditor extends HTMLElement {
       ];
       if (this._c && this._c.type === "custom:dual-shade-tile") {
         const T = (k) => tr(this._hass, this._c, k);
-        this._form.schema = this._form.schema.filter((s) => !["show_top_controls", "hide_name"].includes(s.name)).concat([
+        this._form.schema = this._form.schema.filter((s) => !["show_top_controls", "show_both_controls", "hide_name"].includes(s.name)).concat([
           { name: "show_buttons", selector: { boolean: {} } },
           { name: "buttons_control", selector: { select: { mode: "dropdown", options: [
             { value: "both", label: T("e_opt_both") },

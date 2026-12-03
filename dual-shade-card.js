@@ -22,6 +22,7 @@ const I18N = {
     "btn_close": "Close",
     "lbl_top": "Top rail",
     "lbl_bottom": "Bottom rail",
+    "lbl_both": "Both rails",
     "default_name": "Shade",
     "e_name": "Name",
     "e_entity_top": "Top cover (rail that moves down from the top)",
@@ -29,6 +30,7 @@ const I18N = {
     "e_invert_top": "Reverse top cover position",
     "e_help_invert_top": "Off: 100% on the top cover means the top rail is all the way down (open from the top). Turn on if your top cover works the opposite way.",
     "e_show_top_controls": "Show separate top rail controls",
+    "e_show_both_controls": "Show a row that controls both rails (with separate rail controls)",
     "e_hide_name": "Hide card title",
     "e_show_buttons": "Show open/close buttons",
     "e_buttons_control": "Buttons control",
@@ -52,6 +54,7 @@ const I18N = {
     "btn_close": "Lukk",
     "lbl_top": "Topp-skinne",
     "lbl_bottom": "Bunn-skinne",
+    "lbl_both": "Begge skinner",
     "default_name": "Plisse",
     "e_name": "Navn",
     "e_entity_top": "Topp-cover (skinnen som går ned fra toppen)",
@@ -59,6 +62,7 @@ const I18N = {
     "e_invert_top": "Snu toppposisjon",
     "e_help_invert_top": "Av: 100 % på topp-cover betyr at toppskinnen er helt nede (åpent fra toppen). Slå på hvis topp-coveret fungerer motsatt.",
     "e_show_top_controls": "Vis egne kontroller for toppskinnen",
+    "e_show_both_controls": "Vis rad som styrer begge skinner (sammen med egne skinnekontroller)",
     "e_hide_name": "Skjul korttittel",
     "e_show_buttons": "Vis åpne/lukk-knapper",
     "e_buttons_control": "Knappene styrer",
@@ -224,12 +228,18 @@ class DualShadeCard extends HTMLElement {
           <div class="win"><div class="fab"></div></div>
           <div class="rails"><div class="h ht"></div><div class="h hb"></div></div>
         </div></div>
-        ${c.show_top_controls ? `<div class="cap">${tr(this._hass, c, "lbl_bottom")}</div>` : ""}
+        ${c.show_top_controls ? `<div class="cap">${tr(this._hass, c, "lbl_bottom")}</div>
+        <div class="row">
+          <button class="btn sm" data-a="bot-open"><ha-icon icon="mdi:arrow-up"></ha-icon>${tr(this._hass, c, "btn_open")}</button>
+          <button class="btn sm" data-a="bot-stop"><ha-icon icon="mdi:stop"></ha-icon>${tr(this._hass, c, "btn_stop")}</button>
+          <button class="btn sm" data-a="bot-close"><ha-icon icon="mdi:arrow-down"></ha-icon>${tr(this._hass, c, "btn_close")}</button>
+        </div>` : ""}
+        ${(!c.show_top_controls || c.show_both_controls) ? `${c.show_top_controls ? `<div class="cap">${tr(this._hass, c, "lbl_both")}</div>` : ""}
         <div class="row">
           <button class="btn" data-a="open"><ha-icon icon="mdi:arrow-up"></ha-icon>${tr(this._hass, c, "btn_open")}</button>
           <button class="btn" data-a="stop"><ha-icon icon="mdi:stop"></ha-icon>${tr(this._hass, c, "btn_stop")}</button>
           <button class="btn" data-a="close"><ha-icon icon="mdi:arrow-down"></ha-icon>${tr(this._hass, c, "btn_close")}</button>
-        </div>
+        </div>` : ""}
       </ha-card>`;
     const q = (s) => this.shadowRoot.querySelector(s);
     this._win = q(".win"); this._fab = q(".fab"); this._ht = q(".ht"); this._hb = q(".hb");
@@ -243,6 +253,9 @@ class DualShadeCard extends HTMLElement {
       else if (a === "top-open") { const b = Math.round(this._pos().b); this._apply(100 - b, b); }
       else if (a === "top-close") this._apply(0, Math.round(this._pos().b));
       else if (a === "top-stop") this._stopTop();
+      else if (a === "bot-open") { const t = Math.round(this._pos().t); this._apply(t, 100 - t); }
+      else if (a === "bot-close") this._apply(Math.round(this._pos().t), 0);
+      else if (a === "bot-stop") this._stopBottom();
       else this._stop();
     }));
     this._bindActions(q(".hdr"));
@@ -327,6 +340,13 @@ class DualShadeCard extends HTMLElement {
   _call(entity, position) {
     if (entity === this._c.entity_top) position = flipTop(this._c, position);
     return this._hass.callService("cover", "set_cover_position", { entity_id: entity, position });
+  }
+
+  _stopBottom() {
+    this._seq++;
+    this._pending = null;
+    this._hass.callService("cover", "stop_cover", { entity_id: this._c.entity_bottom });
+    this._update();
   }
 
   _stopTop() {
@@ -523,6 +543,7 @@ class DualShadeEditor extends HTMLElement {
         { name: "entity_bottom", required: true, selector: { entity: { domain: "cover" } } },
         { name: "invert_top", selector: { boolean: {} } },
         { name: "show_top_controls", selector: { boolean: {} } },
+        { name: "show_both_controls", selector: { boolean: {} } },
         { name: "hide_name", selector: { boolean: {} } },
         { name: "tap_action", selector: { ui_action: {} } },
         { name: "hold_action", selector: { ui_action: {} } },
@@ -530,7 +551,7 @@ class DualShadeEditor extends HTMLElement {
       ];
       if (this._c && this._c.type === "custom:dual-shade-tile") {
         const T = (k) => tr(this._hass, this._c, k);
-        this._form.schema = this._form.schema.filter((s) => !["show_top_controls", "hide_name"].includes(s.name)).concat([
+        this._form.schema = this._form.schema.filter((s) => !["show_top_controls", "show_both_controls", "hide_name"].includes(s.name)).concat([
           { name: "show_buttons", selector: { boolean: {} } },
           { name: "buttons_control", selector: { select: { mode: "dropdown", options: [
             { value: "both", label: T("e_opt_both") },
