@@ -1,35 +1,43 @@
 # Dual Shade Card
 
-A Home Assistant Lovelace card for **top-down / bottom-up (plissé / honeycomb) shades** that show up as **two cover entities**: one motor for the top rail, one for the bottom rail.
+A Home Assistant dashboard card for **top-down / bottom-up (plissé / honeycomb) shades** that show up as **two cover entities**: one for the top rail and one for the bottom rail.
 
-It draws the window with both rails, lets you drag either rail, and gives you open / stop / close buttons. It looks like the native cover dialog. It comes with two cards:
+![Dual Shade Card](docs/screenshot.png)
+
+It draws the window with both rails, lets you drag either rail, and has open / stop / close buttons. The look follows your theme, including dark mode. Two cards are included:
 
 | Card | Use |
 | --- | --- |
 | `custom:dual-shade-card` | Full card with draggable rails and buttons |
-| `custom:dual-shade-tile` | Compact tile that matches the native tile card, optional open/stop/close row |
+| `custom:dual-shade-tile` | Compact tile that matches the native tile card, with an optional open/stop/close row |
 
-## Installation (HACS custom repository)
+## Installation
+
+### HACS (custom repository)
 
 1. In Home Assistant open **HACS**.
-2. Open the three-dot menu, then **Custom repositories**.
-3. Add `https://github.com/<your-user>/dual-shade-card` with category **Dashboard** (called *Lovelace* in older HACS versions).
-4. Find **Dual Shade Card** in HACS, click **Download**.
-5. Hard-refresh the browser (Ctrl+Shift+R). HACS normally registers the resource itself. If it doesn't, add `/hacsfiles/dual-shade-card/dual-shade-card.js` as a **JavaScript module** under *Settings → Dashboards → Resources*.
+2. Open the three-dot menu and choose **Custom repositories**.
+3. Add `https://github.com/YOUR-USER/dual-shade-card` with type **Dashboard**.
+4. Find **Dual Shade Card** in HACS and click **Download**.
+5. Hard-refresh the browser (Ctrl+Shift+R). HACS normally adds the resource for you. If the card isn't found, add `/hacsfiles/dual-shade-card/dual-shade-card.js` as a **JavaScript module** under *Settings → Dashboards → ⋮ → Resources*.
 
-## How the position model works
+### Manual
+
+Copy `dual-shade-card.js` to `config/www/`, then add `/local/dual-shade-card.js` as a **JavaScript module** under *Settings → Dashboards → ⋮ → Resources*.
+
+## How the positions work
 
 - **Bottom cover:** 100 % = bottom rail all the way up (window open at the bottom), 0 % = closed.
 - **Top cover:** 0 % = top rail all the way up (nothing open from the top), 100 % = rail all the way down (window open from the top).
-- The rails can't cross, so top opening + bottom opening is at most 100 %.
-- **Open** stacks the fabric at the top (top 0 %, bottom 100 %). **Close** sets both to 0 %.
-- When one rail has to move out of the way of the other, the card runs the gap-growing move first, waits for the motor to stop, then runs the other move. This keeps the rails from colliding.
+- The rails can't cross, so the opening from the top plus the opening from the bottom is at most 100 %.
+- **Open** stacks the fabric at the top (top 0 %, bottom 100 %). **Close** sets both covers to 0 %.
+- When a rail has to get out of the way of the other, the card first runs the move that widens the gap, waits for the motor to stop, then runs the other move. This keeps the rails from colliding.
 
 If your top cover works the opposite way, turn on **Reverse top cover position** (`invert_top: true`).
 
 ## Configuration
 
-Everything can be set in the visual editor, or in YAML.
+Everything can be set in the visual editor or in YAML.
 
 ### `custom:dual-shade-card`
 
@@ -47,11 +55,11 @@ name: Living room shade
 | `name` | translated "Shade" | Card title |
 | `hide_name` | `false` | Hide the title row |
 | `invert_top` | `false` | Reverse the position of the top cover |
-| `show_top_controls` | `false` | Extra open/stop/close row for the top rail only (its open/close is the opposite of the bottom rail's) |
-| `tap_action` | `more-info` (bottom cover) | Tap on the header, standard HA action |
-| `hold_action` | `none` | Hold on the header, standard HA action |
-| `language` | `auto` | `auto`, `en`, `nb` or any language you add |
-| `strings` | – | Override single texts, e.g. `strings: { closed: "Shut" }` |
+| `show_top_controls` | `false` | Extra open/stop/close row for the top rail only. Its open/close arrows are the opposite of the bottom row's, because the top rail opens by moving down |
+| `tap_action` | `more-info` | Tap on the header. Standard [Home Assistant action](https://www.home-assistant.io/dashboards/actions/); `more-info` shows the bottom cover |
+| `hold_action` | `none` | Hold on the header. Standard Home Assistant action |
+| `language` | `auto` | `auto` follows your Home Assistant language, or set a code such as `en` or `nb` |
+| `strings` | none | Override single texts, e.g. `strings: { closed: "Shut" }` |
 
 ### `custom:dual-shade-tile`
 
@@ -64,41 +72,50 @@ show_buttons: true
 buttons_control: both
 ```
 
-Takes the same options as the card (except `hide_name` and `show_top_controls`), plus:
+It takes the same options as the card, except `hide_name` and `show_top_controls`, plus:
 
 | Option | Default | Description |
 | --- | --- | --- |
 | `show_buttons` | `false` | Add a second row with open / stop / close |
-| `buttons_control` | `both` | `both` (open clears the window), `top` (top rail only), `bottom` (bottom rail only) |
+| `buttons_control` | `both` | `both` (open clears the window), `top` (top rail only) or `bottom` (bottom rail only) |
 
-By default, tapping the tile opens the full card in a popup and holding opens more-info. The popup needs [browser_mod](https://github.com/thomasloven/hass-browser_mod). Without it, set your own `tap_action`, for example:
+Tap and hold on the tile default to:
 
-```yaml
-tap_action:
-  action: more-info
-  entity: cover.living_room_shade_bottom
-```
+- **Tap:** a popup with the full card if [browser_mod](https://github.com/thomasloven/hass-browser_mod) is installed, otherwise more-info.
+- **Hold:** more-info.
 
-## Adding a language
+Set `tap_action` / `hold_action` to change either.
 
-English (`en`) and Norwegian Bokmål (`nb`) are built in. To add another, register it before or after the card loads, from any other dashboard resource:
+## Languages
+
+English (`en`) and Norwegian Bokmål (`nb`) are built in. With `language: auto` the card uses the language of the Home Assistant user, and falls back to English for anything missing.
+
+**Add a language to the project:** put a JSON file in [`translations/`](translations) and open a pull request. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+**Add a language just for yourself**, without touching the repository: add a small JavaScript module under *Dashboards → Resources* that runs **before** the card, containing
 
 ```js
-window.DualShadeI18N.de = {
-  lang_name: "Deutsch",
-  unavailable: "Nicht verfügbar", moving: "Fährt", closed: "Geschlossen", open: "Offen", partial: "Teilweise offen",
-  sub: "Oben {t} % · Unten {b} %",
-  btn_open: "Öffnen", btn_stop: "Stopp", btn_close: "Schließen",
-  // ...copy the remaining keys from the `en` table in dual-shade-card.js
+window.DualShadeI18N = {
+  de: {
+    lang_name: "Deutsch",
+    unavailable: "Nicht verfügbar", moving: "Fährt", closed: "Geschlossen", open: "Offen", partial: "Teilweise offen",
+    sub: "Oben {t} % · Unten {b} %",
+    btn_open: "Öffnen", btn_stop: "Stopp", btn_close: "Schließen",
+    // keys you leave out fall back to English; the full list is translations/en.json
+  },
 };
 ```
 
-Missing keys fall back to English. With `language: auto` the card follows the Home Assistant user's language. Pull requests with new languages are welcome: add a block to the `I18N` object in `dual-shade-card.js`.
+To change only a few texts in one card, use `strings` in the card config instead.
 
 ## Notes
 
-- The tile's stop button sends `stop_cover` straight to the covers. It does not cancel a two-step move already waiting for the first rail to finish. The full card's stop button does.
-- The colours follow your theme, so dark mode works.
+- The tile's stop button sends `stop_cover` straight to the covers. It does not cancel a two-step move that is waiting for the first rail to finish. The full card's stop button does.
+- Card actions need working `cover.set_cover_position` and `cover.stop_cover` on both entities.
+
+## Development
+
+`dual-shade-card.js` is generated, because HACS installs only that one file. Edit `src/dual-shade-card.src.js` and `translations/*.json`, then run `python scripts/build.py`. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

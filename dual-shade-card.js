@@ -1,3 +1,4 @@
+/* GENERATED FILE - edit src/dual-shade-card.src.js and translations/*.json, then run: python scripts/build.py */
 /*
  * Dual Shade Card for Home Assistant
  * Cards: custom:dual-shade-card, custom:dual-shade-tile
@@ -6,44 +7,73 @@
  */
 const MOVING = ["opening", "closing"];
 
+// Translations live in translations/<code>.json and are inlined by scripts/build.py.
 const I18N = {
-  en: {
-    lang_name: "English",
-    unavailable: "Unavailable", moving: "Moving", closed: "Closed", open: "Open", partial: "Partially open",
-    sub: "Top {t} % · Bottom {b} %",
-    btn_open: "Open", btn_stop: "Stop", btn_close: "Close",
-    lbl_top: "Top rail", lbl_bottom: "Bottom rail", e_show_top_controls: "Show separate top rail controls", e_hide_name: "Hide card title",
-    e_show_buttons: "Show open/close buttons", e_buttons_control: "Buttons control",
-    e_opt_both: "Both rails (open clears the window)", e_opt_top: "Top rail only", e_opt_bottom: "Bottom rail only",
-    default_name: "Shade",
-    e_name: "Name",
-    e_entity_top: "Top cover (rail that moves down from the top)",
-    e_entity_bottom: "Bottom cover (rail that moves up from the bottom)",
-    e_invert_top: "Reverse top cover position",
-    e_tap_action: "Tap action", e_hold_action: "Hold action", e_language: "Language",
-    e_help_invert_top: "Off: 100% on the top cover means the top rail is all the way down (open from the top). Turn on if your top cover works the opposite way.",
+  "en": {
+    "lang_name": "English",
+    "unavailable": "Unavailable",
+    "moving": "Moving",
+    "closed": "Closed",
+    "open": "Open",
+    "partial": "Partially open",
+    "sub": "Top {t} % · Bottom {b} %",
+    "btn_open": "Open",
+    "btn_stop": "Stop",
+    "btn_close": "Close",
+    "lbl_top": "Top rail",
+    "lbl_bottom": "Bottom rail",
+    "default_name": "Shade",
+    "e_name": "Name",
+    "e_entity_top": "Top cover (rail that moves down from the top)",
+    "e_entity_bottom": "Bottom cover (rail that moves up from the bottom)",
+    "e_invert_top": "Reverse top cover position",
+    "e_help_invert_top": "Off: 100% on the top cover means the top rail is all the way down (open from the top). Turn on if your top cover works the opposite way.",
+    "e_show_top_controls": "Show separate top rail controls",
+    "e_hide_name": "Hide card title",
+    "e_show_buttons": "Show open/close buttons",
+    "e_buttons_control": "Buttons control",
+    "e_opt_both": "Both rails (open clears the window)",
+    "e_opt_top": "Top rail only",
+    "e_opt_bottom": "Bottom rail only",
+    "e_tap_action": "Tap action",
+    "e_hold_action": "Hold action",
+    "e_language": "Language"
   },
-  nb: {
-    lang_name: "Norsk bokmål",
-    unavailable: "Utilgjengelig", moving: "Beveger seg", closed: "Lukket", open: "Åpen", partial: "Delvis åpen",
-    sub: "Øverst {t} % · Nederst {b} %",
-    btn_open: "Åpne", btn_stop: "Stopp", btn_close: "Lukk",
-    lbl_top: "Topp-skinne", lbl_bottom: "Bunn-skinne", e_show_top_controls: "Vis egne kontroller for toppskinnen", e_hide_name: "Skjul korttittel",
-    e_show_buttons: "Vis åpne/lukk-knapper", e_buttons_control: "Knappene styrer",
-    e_opt_both: "Begge skinner (åpne frigjør vinduet)", e_opt_top: "Kun toppskinnen", e_opt_bottom: "Kun bunnskinnen",
-    default_name: "Plisse",
-    e_name: "Navn",
-    e_entity_top: "Topp-cover (skinnen som går ned fra toppen)",
-    e_entity_bottom: "Bunn-cover (skinnen som går opp fra bunnen)",
-    e_invert_top: "Snu toppposisjon",
-    e_tap_action: "Trykk-handling", e_hold_action: "Hold-handling", e_language: "Språk",
-    e_help_invert_top: "Av: 100 % på topp-cover betyr at toppskinnen er helt nede (åpent fra toppen). Slå på hvis topp-coveret fungerer motsatt.",
-  },
+  "nb": {
+    "lang_name": "Norsk bokmål",
+    "unavailable": "Utilgjengelig",
+    "moving": "Beveger seg",
+    "closed": "Lukket",
+    "open": "Åpen",
+    "partial": "Delvis åpen",
+    "sub": "Øverst {t} % · Nederst {b} %",
+    "btn_open": "Åpne",
+    "btn_stop": "Stopp",
+    "btn_close": "Lukk",
+    "lbl_top": "Topp-skinne",
+    "lbl_bottom": "Bunn-skinne",
+    "default_name": "Plisse",
+    "e_name": "Navn",
+    "e_entity_top": "Topp-cover (skinnen som går ned fra toppen)",
+    "e_entity_bottom": "Bunn-cover (skinnen som går opp fra bunnen)",
+    "e_invert_top": "Snu toppposisjon",
+    "e_help_invert_top": "Av: 100 % på topp-cover betyr at toppskinnen er helt nede (åpent fra toppen). Slå på hvis topp-coveret fungerer motsatt.",
+    "e_show_top_controls": "Vis egne kontroller for toppskinnen",
+    "e_hide_name": "Skjul korttittel",
+    "e_show_buttons": "Vis åpne/lukk-knapper",
+    "e_buttons_control": "Knappene styrer",
+    "e_opt_both": "Begge skinner (åpne frigjør vinduet)",
+    "e_opt_top": "Kun toppskinnen",
+    "e_opt_bottom": "Kun bunnskinnen",
+    "e_tap_action": "Trykk-handling",
+    "e_hold_action": "Hold-handling",
+    "e_language": "Språk"
+  }
 };
-// Add a language from any other resource (loaded before or after this file):
-//   window.DualShadeI18N.de = { ...copy of the 'en' keys, translated... }
-window.DualShadeI18N = Object.assign(window.DualShadeI18N || {}, I18N);
-Object.assign(I18N, window.DualShadeI18N);
+// Optional runtime additions from another dashboard resource (no rebuild needed):
+//   set window.DualShadeI18N = { de: { ...keys... } } before this file loads.
+Object.keys(window.DualShadeI18N || {}).forEach((k) => { I18N[k] = Object.assign({}, I18N[k], window.DualShadeI18N[k]); });
+window.DualShadeI18N = I18N;
 
 function tr(hass, cfg, key, vars) {
   let lang = "en";
@@ -431,8 +461,8 @@ class DualShadeTile extends HTMLElement {
     let timer = null, held = false;
     const fire = (action) => {
       const c = this._c;
-      // Default tap opens the full card in a browser_mod popup (requires browser_mod);
-      // set tap_action yourself (e.g. more-info) if you don't use browser_mod.
+      // Default tap opens the full card in a browser_mod popup when browser_mod is installed,
+      // otherwise it falls back to more-info. Set tap_action yourself to override.
       const popup = {
         action: "fire-dom-event",
         browser_mod: {
@@ -446,7 +476,7 @@ class DualShadeTile extends HTMLElement {
       };
       const config = {
         entity: c.entity || c.entity_bottom,
-        tap_action: c.tap_action || popup,
+        tap_action: c.tap_action || (window.browser_mod ? popup : { action: "more-info" }),
         hold_action: c.hold_action || { action: "more-info" },
         double_tap_action: c.double_tap_action || { action: "none" },
       };
