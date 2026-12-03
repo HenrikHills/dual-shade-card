@@ -112,7 +112,8 @@ class DualShadeCard extends HTMLElement {
       const match = !a.moving && Math.abs((a.t ?? 0) - p.t) <= 2 && Math.abs((a.b ?? 0) - p.b) <= 2;
       const done = (!a.moving && age > 5000) || age > 180000;
       if (match || done) this._pending = null;
-      else return { ...a, t: p.t, b: p.b };
+      // Show the commanded target until the motors report movement, then follow the real positions.
+      else if (!(a.moving && age > 2500)) return { ...a, t: p.t, b: p.b };
     }
     return { ...a, t: a.t ?? 0, b: a.b ?? 0 };
   }
@@ -141,6 +142,8 @@ class DualShadeCard extends HTMLElement {
         .btn:active{transform:scale(.97)}
         .cap{font-size:12px;color:var(--secondary-text-color);text-align:center;margin:6px 0}
         .btn.sm{width:88px;height:44px;flex-direction:row;gap:6px}
+        .fab,.h{transition:top .6s linear,height .6s linear}
+        .drag .fab,.drag .h{transition:none}
         .hdr{cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation}
       </style>
       <ha-card class="${c.embedded ? "emb" : ""}">
@@ -232,6 +235,7 @@ class DualShadeCard extends HTMLElement {
     el.setPointerCapture(e.pointerId);
     const a = this._pos();
     this._drag = { t: Math.round(a.t), b: Math.round(a.b) };
+    this.shadowRoot.querySelector("ha-card").classList.add("drag");
     const mv = (ev) => {
       const r = this._win.getBoundingClientRect();
       const y = Math.min(100, Math.max(0, (ev.clientY - r.top) / r.height * 100));
@@ -245,6 +249,7 @@ class DualShadeCard extends HTMLElement {
       el.removeEventListener("pointermove", mv);
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", up);
+      this.shadowRoot.querySelector("ha-card").classList.remove("drag");
       const d = this._drag;
       this._drag = null;
       if (!d) return;
@@ -341,7 +346,7 @@ class DualShadeTile extends HTMLElement {
         .tb:active{transform:scale(.94)}
         .ico{flex:none;width:36px;height:36px;border-radius:50%;background:rgba(var(--rgb-primary-text-color,0,0,0),.06);display:flex;align-items:center;justify-content:center}
         .mini{position:relative;width:18px;height:22px;border-radius:3px;overflow:hidden;background:linear-gradient(180deg,#e3f1fc,#9ccbf0)}
-        .mini .f{position:absolute;left:0;right:0;background:color-mix(in srgb,var(--primary-text-color,#000) 12%,var(--card-background-color,#fff));border-top:1.5px solid color-mix(in srgb,var(--primary-text-color,#000) 25%,var(--card-background-color,#fff));border-bottom:1.5px solid color-mix(in srgb,var(--primary-text-color,#000) 25%,var(--card-background-color,#fff));box-sizing:border-box}
+        .mini .f{position:absolute;left:0;right:0;transition:top .6s linear,height .6s linear;background:color-mix(in srgb,var(--primary-text-color,#000) 12%,var(--card-background-color,#fff));border-top:1.5px solid color-mix(in srgb,var(--primary-text-color,#000) 25%,var(--card-background-color,#fff));border-bottom:1.5px solid color-mix(in srgb,var(--primary-text-color,#000) 25%,var(--card-background-color,#fff));box-sizing:border-box}
         .txt{min-width:0;display:flex;flex-direction:column}
         .n{font-size:var(--ha-font-size-m,14px);font-weight:500;color:var(--primary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .s{font-size:var(--ha-font-size-s,12px);color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
