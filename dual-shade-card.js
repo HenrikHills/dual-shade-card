@@ -209,6 +209,7 @@ class DualShadeCard extends HTMLElement {
         .cap{font-size:12px;color:var(--secondary-text-color);text-align:center;margin:6px 0}
         .btn.sm{width:88px;height:44px;flex-direction:row;gap:6px}
         .fab,.h{transition:top .6s linear,height .6s linear}
+        ha-card.dark .win{background:linear-gradient(180deg,#3a5675,#243a52)}
         .drag .fab,.drag .h{transition:none}
         .hdr{cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation}
       </style>
@@ -290,6 +291,7 @@ class DualShadeCard extends HTMLElement {
 
   _update() {
     if (!this._built) return;
+    this.shadowRoot.querySelector("ha-card").classList.toggle("dark", !!(this._hass.themes && this._hass.themes.darkMode));
     const p = this._pos();
     const t = Math.round(p.t), b = Math.round(p.b);
     // Draw with the rails never crossing, even if the reported positions overlap
@@ -421,6 +423,7 @@ class DualShadeTile extends HTMLElement {
         :host{display:block;height:100%}
         ha-card{height:100%;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:0;padding:0;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation}
         ha-card:active{opacity:.85}
+        ha-card.dark .mini{background:linear-gradient(180deg,#3a5675,#243a52)}
         .main{display:flex;align-items:center;gap:10px;width:100%;min-width:0;padding:10px;box-sizing:border-box}
         .btns{display:flex;gap:8px;width:100%;padding:0 12px 12px;box-sizing:border-box}
         .tb{flex:1;height:42px;padding:0;border:none;border-radius:12px;background:rgba(var(--rgb-primary-text-color,0,0,0),.06);color:var(--primary-text-color);display:flex;align-items:center;justify-content:center;cursor:pointer}
@@ -479,6 +482,7 @@ class DualShadeTile extends HTMLElement {
 
   _update() {
     if (!this._built) return;
+    this.shadowRoot.querySelector("ha-card").classList.toggle("dark", !!(this._hass.themes && this._hass.themes.darkMode));
     const d = describeShade(this._positions(), this._hass, this._c);
     this._f.style.top = d.t + "%";
     this._f.style.height = Math.max(0, 100 - d.t - Math.min(d.b, 100 - d.t)) + "%";
