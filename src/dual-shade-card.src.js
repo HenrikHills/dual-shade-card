@@ -155,6 +155,7 @@ class DualShadeCard extends HTMLElement {
         .name ha-icon{--mdc-icon-size:20px;color:var(--secondary-text-color)}
         .hdr{cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation;text-align:center}
         .state{font-size:36px;font-weight:var(--ha-font-weight-normal,400);line-height:var(--ha-line-height-condensed,1.2);color:var(--primary-text-color)}
+        .state.accent{color:var(--primary-color)}
         .sub{font-size:var(--ha-font-size-l,16px);font-weight:var(--ha-font-weight-medium,500);letter-spacing:.1px;line-height:var(--ha-line-height-normal,1.5);padding:4px 0;color:var(--secondary-text-color)}
         .stage{display:flex;justify-content:center;width:100%;margin:var(--ha-space-4,16px) 0}
         .control{position:relative;flex:none;width:clamp(200px,45vh,300px);max-width:100%;aspect-ratio:1/1;border-radius:var(--ha-border-radius-4xl,28px);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;-webkit-tap-highlight-color:transparent}
@@ -276,7 +277,12 @@ class DualShadeCard extends HTMLElement {
     const fit = (v) => { const t = Math.max(0, Math.min(100, v.t)); return { t, b: Math.max(0, Math.min(100 - t, v.b)) }; };
     const A = fit(act), G = fit(goal);
     const d = describeShade(act, this._hass, this._c);
-    this._state.textContent = d.label;
+    // While dragging, show the exact value the rail will be set to.
+    const dragging = this._drag && this._dragRail;
+    this._state.textContent = dragging
+      ? tr(this._hass, this._c, this._dragRail === "t" ? "lbl_top" : "lbl_bottom") + " " + (this._dragRail === "t" ? this._drag.t : this._drag.b) + " %"
+      : d.label;
+    this._state.classList.toggle("accent", !!dragging);
     this._sub.textContent = tr(this._hass, this._c, "sub", { t: d.t, b: d.b });
     this._ctl.classList.toggle("disabled", !!act.unavailable);
     if (this._drag) this._tgt = { at: G.t, ab: G.b, gt: G.t, gb: G.b };
@@ -343,7 +349,7 @@ class DualShadeCard extends HTMLElement {
     let moved = false;
     const mv = (ev) => {
       if (!moved && Math.abs(ev.clientY - e.clientY) < 4) return;
-      if (!moved) { moved = true; this._drag = { ...base }; el.classList.add("dragging"); }
+      if (!moved) { moved = true; this._drag = { ...base }; this._dragRail = which; el.classList.add("dragging"); }
       const y = vy(ev), d = this._drag;
       if (which === "t") d.t = Math.round(Math.max(0, Math.min(100 - d.b, (y - HR / 2 - FR.y) / TRAVEL * 100)));
       else d.b = Math.round(Math.max(0, Math.min(100 - d.t, (FR.y + FR.h - BB / 2 - y) / TRAVEL * 100)));
@@ -356,6 +362,7 @@ class DualShadeCard extends HTMLElement {
       el.classList.remove("dragging");
       const d = this._drag;
       this._drag = null;
+      this._dragRail = null;
       if (!d) return;
       this._pending = { t: d.t, b: d.b, start: Date.now() };
       this._call(which === "t" ? this._c.entity_top : this._c.entity_bottom, which === "t" ? d.t : d.b);
