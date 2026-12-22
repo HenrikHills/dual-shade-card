@@ -343,9 +343,9 @@ class DualShadeCard extends HTMLElement {
     const A = fit(act), G = fit(goal);
     const d = describeShade(act, this._hass, this._c);
     this._state.textContent = d.label;
-    // While dragging, show the value the rail will be set to in parentheses next to its current value.
+    // While dragging, show the value the rail will be set to as "current(target)" next to its current value.
     const want = (rail) => (this._drag && this._dragRail === rail ? this._drag[rail] : null);
-    const withWant = (tok, cur, w) => (m, unit) => cur + (unit || "") + (w === null ? "" : " (" + w + (unit || "") + ")");
+    const withWant = (tok, cur, w) => (m, unit) => cur + (w === null ? "" : "(" + w + ")") + (unit || "");
     this._sub.textContent = tr(this._hass, this._c, "sub", { t: "\u0001", b: "\u0002" })
       .replace(/\u0001( ?%)?/g, withWant("t", d.t, want("t")))
       .replace(/\u0002( ?%)?/g, withWant("b", d.b, want("b")));
