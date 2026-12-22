@@ -68,6 +68,13 @@ async function shadeApply(getHass, cfg, nt, nb) {
   await Promise.all(shrink.map(([e, v]) => call(e, v)));
 }
 
+// Drawing geometry (200 x 200 viewBox, same proportions as the native cover control)
+const VB = 200;
+const FR = { x: 10, y: 10, w: 180, h: 180 };
+const HR = 6, BB = 6;           // top rail / bottom bar thickness
+const TRAVEL = FR.h - HR - BB;  // how far each rail can travel
+const KNOB_R = 12, KNOB_DX = 28;
+
 class DualShadeCard extends HTMLElement {
   setConfig(c) {
     if (!c.entity_top || !c.entity_bottom) throw new Error("entity_top and entity_bottom are required");
@@ -76,6 +83,7 @@ class DualShadeCard extends HTMLElement {
     this._pending = null;
     this._drag = null;
     this._seq = 0;
+    this._cur = null;
   }
   static getStubConfig(hass) {
     const covers = hass ? Object.keys(hass.states).filter((e) => e.startsWith("cover.")) : [];
@@ -103,6 +111,7 @@ class DualShadeCard extends HTMLElement {
     };
   }
 
+  // Goal positions (what the user asked for): drag > pending request > actual.
   _pos() {
     const a = this._actual();
     if (this._drag) return { ...a, t: this._drag.t, b: this._drag.b };
@@ -112,75 +121,107 @@ class DualShadeCard extends HTMLElement {
       const match = !a.moving && Math.abs((a.t ?? 0) - p.t) <= 2 && Math.abs((a.b ?? 0) - p.b) <= 2;
       const done = (!a.moving && age > 5000) || age > 180000;
       if (match || done) this._pending = null;
-      // Show the commanded target until the motors report movement, then follow the real positions.
-      else if (!(a.moving && age > 2500)) return { ...a, t: p.t, b: p.b };
+      else return { ...a, t: p.t, b: p.b };
     }
+    return { ...a, t: a.t ?? 0, b: a.b ?? 0 };
+  }
+
+  // Actual positions reported by the covers.
+  _act() {
+    const a = this._actual();
     return { ...a, t: a.t ?? 0, b: a.b ?? 0 };
   }
 
   _build() {
     this._built = true;
     const c = this._c;
+    const T = (k) => tr(this._hass, c, k);
+    const btn = (a, icon, label, sm) => `<button class="btn${sm ? " sm" : ""}" data-a="${a}" aria-label="${label}"><ha-icon icon="${icon}"></ha-icon><span>${label}</span><ha-ripple></ha-ripple></button>`;
+    const row = (p, sm, openIcon, closeIcon) => `<div class="row">${btn(p + "open", openIcon, T("btn_open"), sm)}${btn(p + "stop", "mdi:stop", T("btn_stop"), sm)}${btn(p + "close", closeIcon, T("btn_close"), sm)}</div>`;
     this.shadowRoot.innerHTML = `
       <style>
-        :host{display:block}
+        :host{display:block;
+          --cd-sky-top:#9ed3f6;--cd-sky-bottom:#3f97e6;--cd-sky-warm:#ffffff;--cd-sky-cool:#2b86d9;
+          --cd-frame:color-mix(in srgb,var(--disabled-color,#bdbdbd) 20%,var(--ha-dialog-surface-background,var(--card-background-color,#fff)));
+          --cd-fabric:#e1e1e1;--cd-edge:#bdbdbd;--cd-seam:#bdbdbd;
+          --cd-handle:#ffffff;--cd-handle-icon:#5f6a74;--cd-handle-shadow:rgba(0,0,0,.28)}
+        ha-card.dark{
+          --cd-sky-top:#1a2140;--cd-sky-bottom:#2c5490;--cd-sky-warm:#3e59a6;--cd-sky-cool:#0a1733;
+          --cd-fabric:#5a6069;--cd-edge:#858e99;--cd-seam:#464b53;
+          --cd-handle:#f2f4f6;--cd-handle-icon:#3a4149;--cd-handle-shadow:rgba(0,0,0,.6)}
         ha-card{padding:16px}
         ha-card.emb{background:none;box-shadow:none;border:none;padding:0}
-        .emb .state{margin-top:0}
-        .name{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:500;color:var(--primary-text-color)}
+        .name{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:500;color:var(--primary-text-color);margin-bottom:8px}
         .name ha-icon{--mdc-icon-size:20px;color:var(--secondary-text-color)}
-        .state{font-size:20px;font-weight:500;text-align:center;margin-top:12px;color:var(--primary-text-color)}
-        .sub{font-size:13px;text-align:center;color:var(--secondary-text-color);margin-top:2px}
-        .stage{display:flex;justify-content:center;margin:16px 0}
-        .frame{position:relative;width:min(230px,100%);padding:16px;box-sizing:border-box;background:var(--secondary-background-color);border-radius:28px}
-        .win{position:relative;height:240px;border-radius:14px;overflow:hidden;background:linear-gradient(180deg,#e3f1fc,#9ccbf0)}
-        .fab{position:absolute;left:0;right:0;background:color-mix(in srgb,var(--primary-text-color,#000) 12%,var(--card-background-color,#fff));border-top:3px solid color-mix(in srgb,var(--primary-text-color,#000) 25%,var(--card-background-color,#fff));border-bottom:3px solid color-mix(in srgb,var(--primary-text-color,#000) 25%,var(--card-background-color,#fff));box-sizing:border-box}
-        .rails{position:absolute;inset:16px;pointer-events:none}
-        .h{position:absolute;left:50%;width:72px;height:12px;margin-left:-36px;transform:translateY(-50%);border-radius:6px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);cursor:ns-resize;pointer-events:auto;touch-action:none}
-        .row{display:flex;gap:12px;justify-content:center;margin-bottom:12px}
-        .btn{width:104px;height:64px;border:none;border-radius:16px;background:var(--secondary-background-color);color:var(--primary-text-color);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:inherit;font-size:12px}
-        .btn:active{transform:scale(.97)}
-        .cap{font-size:12px;color:var(--secondary-text-color);text-align:center;margin:6px 0}
-        .btn.sm{width:88px;height:44px;flex-direction:row;gap:6px}
-        .fab,.h{transition:top .6s linear,height .6s linear}
-        ha-card.dark .win{background:linear-gradient(180deg,#3a5675,#243a52)}
-        .drag .fab,.drag .h{transition:none}
-        .hdr{cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+        .hdr{cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation;text-align:center}
+        .state{font-size:36px;font-weight:var(--ha-font-weight-normal,400);line-height:var(--ha-line-height-condensed,1.2);color:var(--primary-text-color)}
+        .sub{font-size:var(--ha-font-size-l,16px);font-weight:var(--ha-font-weight-medium,500);letter-spacing:.1px;line-height:var(--ha-line-height-normal,1.5);padding:4px 0;color:var(--secondary-text-color)}
+        .stage{display:flex;justify-content:center;width:100%;margin:var(--ha-space-4,16px) 0}
+        .control{position:relative;flex:none;width:clamp(200px,45vh,300px);max-width:100%;aspect-ratio:1/1;border-radius:var(--ha-border-radius-4xl,28px);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;-webkit-tap-highlight-color:transparent}
+        .control.dragging{cursor:grabbing}
+        .control.disabled{opacity:.4;pointer-events:none}
+        svg{display:block;width:100%;height:100%;overflow:visible}
+        .sky-top{stop-color:var(--cd-sky-top)} .sky-bottom{stop-color:var(--cd-sky-bottom)}
+        .sky-warm{stop-color:var(--cd-sky-warm)} .sky-cool{stop-color:var(--cd-sky-cool)}
+        .frame{fill:var(--cd-frame)}
+        .opening-edge{fill:none;stroke:var(--cd-frame);stroke-width:3}
+        .fabric{fill:var(--cd-fabric)}
+        .pleat-line{fill:var(--cd-seam);opacity:.45}
+        .rail{fill:var(--cd-edge)}
+        .target-line{fill:none;stroke:var(--cd-handle);stroke-width:2;stroke-linecap:round;filter:drop-shadow(0 1px 1.5px var(--cd-handle-shadow))}
+        .knob{cursor:grab}
+        .knob-handle{fill:var(--cd-handle);filter:drop-shadow(0 1px 2px var(--cd-handle-shadow))}
+        .knob-chevron{fill:none;stroke:var(--cd-handle-icon);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+        .row{display:flex;justify-content:center;gap:var(--ha-space-3,12px);width:100%;max-width:360px;margin:0 auto 12px}
+        .btn{position:relative;overflow:hidden;flex:1;max-width:104px;height:64px;padding:8px;box-sizing:border-box;border:none;border-radius:var(--ha-border-radius-xl,16px);background:none;color:var(--primary-text-color);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--ha-space-1,4px);font:inherit;font-size:var(--ha-font-size-s,12px);font-weight:var(--ha-font-weight-medium,500);--mdc-icon-size:22px;--ha-ripple-color:var(--secondary-text-color);z-index:0;outline:none;-webkit-tap-highlight-color:transparent;transition:box-shadow 180ms ease-in-out}
+        .btn::before{content:"";position:absolute;inset:0;background:var(--disabled-color,#bdbdbd);opacity:.2;pointer-events:none}
+        .btn:focus-visible{box-shadow:0 0 0 2px var(--secondary-text-color)}
+        .btn ha-icon{pointer-events:none;opacity:.95}
+        .btn.sm{height:48px;flex-direction:row;gap:var(--ha-space-2,8px);--mdc-icon-size:20px}
+        .cap{font-size:var(--ha-font-size-s,12px);font-weight:var(--ha-font-weight-medium,500);color:var(--secondary-text-color);text-align:center;margin:6px 0}
       </style>
       <ha-card class="${c.embedded ? "emb" : ""}">
         <div class="hdr">
-          ${(c.embedded || c.hide_name) ? "" : `<div class="name"><ha-icon icon="mdi:blinds-horizontal"></ha-icon>${c.name || tr(this._hass, c, "default_name")}</div>`}
+          ${(c.embedded || c.hide_name) ? "" : `<div class="name"><ha-icon icon="mdi:blinds-horizontal"></ha-icon>${c.name || T("default_name")}</div>`}
           <div class="state"></div>
           <div class="sub"></div>
         </div>
-        ${c.show_top_controls ? `<div class="cap">${tr(this._hass, c, "lbl_top")}</div>
-        <div class="row">
-          <button class="btn sm" data-a="top-open"><ha-icon icon="mdi:arrow-down"></ha-icon>${tr(this._hass, c, "btn_open")}</button>
-          <button class="btn sm" data-a="top-stop"><ha-icon icon="mdi:stop"></ha-icon>${tr(this._hass, c, "btn_stop")}</button>
-          <button class="btn sm" data-a="top-close"><ha-icon icon="mdi:arrow-up"></ha-icon>${tr(this._hass, c, "btn_close")}</button>
-        </div>` : ""}
-        <div class="stage"><div class="frame">
-          <div class="win"><div class="fab"></div></div>
-          <div class="rails"><div class="h ht"></div><div class="h hb"></div></div>
+        ${c.show_top_controls ? `<div class="cap">${T("lbl_top")}</div>${row("top-", true, "mdi:arrow-down", "mdi:arrow-up")}` : ""}
+        <div class="stage"><div class="control">
+          <svg viewBox="0 0 ${VB} ${VB}" aria-hidden="true">
+            <defs>
+              <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="sky-top"></stop><stop offset="1" class="sky-bottom"></stop></linearGradient>
+              <radialGradient id="sky-warm" cx="22%" cy="14%" r="58%"><stop offset="0" class="sky-warm" stop-opacity="0.55"></stop><stop offset="1" class="sky-warm" stop-opacity="0"></stop></radialGradient>
+              <radialGradient id="sky-cool" cx="82%" cy="92%" r="62%"><stop offset="0" class="sky-cool" stop-opacity="0.45"></stop><stop offset="1" class="sky-cool" stop-opacity="0"></stop></radialGradient>
+              <clipPath id="clip"><rect x="${FR.x}" y="${FR.y}" width="${FR.w}" height="${FR.h}" rx="12"></rect></clipPath>
+              <filter id="rail-shadow" x="-5%" y="-50%" width="110%" height="300%"><feDropShadow dx="0" dy="1.2" stdDeviation="1.2" flood-color="#000" flood-opacity="0.18"></feDropShadow></filter>
+              <pattern id="pleat" width="${VB}" height="8" patternUnits="userSpaceOnUse"><rect class="pleat-line" y="7" width="${VB}" height="1"></rect></pattern>
+            </defs>
+            <rect class="frame" width="${VB}" height="${VB}" rx="22"></rect>
+            <g clip-path="url(#clip)">
+              <rect x="${FR.x}" y="${FR.y}" width="${FR.w}" height="${FR.h}" fill="url(#sky)"></rect>
+              <rect x="${FR.x}" y="${FR.y}" width="${FR.w}" height="${FR.h}" fill="url(#sky-warm)"></rect>
+              <rect x="${FR.x}" y="${FR.y}" width="${FR.w}" height="${FR.h}" fill="url(#sky-cool)"></rect>
+              <rect class="fabric" id="fab" x="${FR.x}" width="${FR.w}" height="0"></rect>
+              <rect id="pleat-r" x="${FR.x}" width="${FR.w}" height="0" fill="url(#pleat)"></rect>
+              <rect class="rail" id="rt" x="${FR.x}" width="${FR.w}" height="${HR}" filter="url(#rail-shadow)"></rect>
+              <rect class="rail" id="rb" x="${FR.x}" width="${FR.w}" height="${BB}"></rect>
+              <path class="target-line" id="tlt" style="display:none"></path>
+              <path class="target-line" id="tlb" style="display:none"></path>
+            </g>
+            <rect class="opening-edge" x="${FR.x - 0.5}" y="${FR.y - 0.5}" width="${FR.w + 1}" height="${FR.h + 1}" rx="12.5"></rect>
+            <g class="knob" id="kt" data-rail="t"><circle class="knob-handle" r="${KNOB_R}"></circle><path class="knob-chevron" transform="rotate(90)" d="M-2.5 -3.5 L-6 0 L-2.5 3.5 M2.5 -3.5 L6 0 L2.5 3.5"></path></g>
+            <g class="knob" id="kb" data-rail="b"><circle class="knob-handle" r="${KNOB_R}"></circle><path class="knob-chevron" transform="rotate(90)" d="M-2.5 -3.5 L-6 0 L-2.5 3.5 M2.5 -3.5 L6 0 L2.5 3.5"></path></g>
+          </svg>
         </div></div>
-        ${c.show_top_controls ? `<div class="cap">${tr(this._hass, c, "lbl_bottom")}</div>
-        <div class="row">
-          <button class="btn sm" data-a="bot-open"><ha-icon icon="mdi:arrow-up"></ha-icon>${tr(this._hass, c, "btn_open")}</button>
-          <button class="btn sm" data-a="bot-stop"><ha-icon icon="mdi:stop"></ha-icon>${tr(this._hass, c, "btn_stop")}</button>
-          <button class="btn sm" data-a="bot-close"><ha-icon icon="mdi:arrow-down"></ha-icon>${tr(this._hass, c, "btn_close")}</button>
-        </div>` : ""}
-        ${(!c.show_top_controls || c.show_both_controls) ? `${c.show_top_controls ? `<div class="cap">${tr(this._hass, c, "lbl_both")}</div>` : ""}
-        <div class="row">
-          <button class="btn" data-a="open"><ha-icon icon="mdi:arrow-up"></ha-icon>${tr(this._hass, c, "btn_open")}</button>
-          <button class="btn" data-a="stop"><ha-icon icon="mdi:stop"></ha-icon>${tr(this._hass, c, "btn_stop")}</button>
-          <button class="btn" data-a="close"><ha-icon icon="mdi:arrow-down"></ha-icon>${tr(this._hass, c, "btn_close")}</button>
-        </div>` : ""}
+        ${c.show_top_controls ? `<div class="cap">${T("lbl_bottom")}</div>${row("bot-", true, "mdi:arrow-up", "mdi:arrow-down")}` : ""}
+        ${(!c.show_top_controls || c.show_both_controls) ? `${c.show_top_controls ? `<div class="cap">${T("lbl_both")}</div>` : ""}${row("", false, "mdi:arrow-up", "mdi:arrow-down")}` : ""}
       </ha-card>`;
     const q = (s) => this.shadowRoot.querySelector(s);
-    this._win = q(".win"); this._fab = q(".fab"); this._ht = q(".ht"); this._hb = q(".hb");
+    this._ctl = q(".control"); this._svg = q("svg");
+    this._el = { fab: q("#fab"), pleat: q("#pleat-r"), rt: q("#rt"), rb: q("#rb"), kt: q("#kt"), kb: q("#kb"), tlt: q("#tlt"), tlb: q("#tlb") };
     this._state = q(".state"); this._sub = q(".sub");
-    this._ht.addEventListener("pointerdown", (e) => this._startDrag("t", e));
-    this._hb.addEventListener("pointerdown", (e) => this._startDrag("b", e));
+    this._ctl.addEventListener("pointerdown", (e) => this._onDown(e));
     this.shadowRoot.querySelectorAll(".btn").forEach((el) => el.addEventListener("click", () => {
       const a = el.dataset.a;
       if (a === "open") this._apply(0, 100);
@@ -223,44 +264,96 @@ class DualShadeCard extends HTMLElement {
     el.addEventListener("contextmenu", (e) => e.preventDefault());
   }
 
+  disconnectedCallback() {
+    if (this._raf) cancelAnimationFrame(this._raf);
+    this._raf = 0;
+  }
+
   _update() {
     if (!this._built) return;
     this.shadowRoot.querySelector("ha-card").classList.toggle("dark", !!(this._hass.themes && this._hass.themes.darkMode));
-    const p = this._pos();
-    const t = Math.round(p.t), b = Math.round(p.b);
-    // Draw with the rails never crossing, even if the reported positions overlap
-    // (e.g. a wrong invert_top setting).
-    const bd = Math.min(b, 100 - t);
-    this._fab.style.top = t + "%";
-    this._fab.style.height = Math.max(0, 100 - t - bd) + "%";
-    this._ht.style.top = t + "%";
-    this._hb.style.top = (100 - bd) + "%";
-    const d = describeShade(p, this._hass, this._c);
+    const act = this._act(), goal = this._pos();
+    const fit = (v) => { const t = Math.max(0, Math.min(100, v.t)); return { t, b: Math.max(0, Math.min(100 - t, v.b)) }; };
+    const A = fit(act), G = fit(goal);
+    const d = describeShade(act, this._hass, this._c);
     this._state.textContent = d.label;
-    this._sub.textContent = tr(this._hass, this._c, "sub", { t, b });
+    this._sub.textContent = tr(this._hass, this._c, "sub", { t: d.t, b: d.b });
+    this._ctl.classList.toggle("disabled", !!act.unavailable);
+    if (this._drag) this._tgt = { at: G.t, ab: G.b, gt: G.t, gb: G.b };
+    else this._tgt = { at: A.t, ab: A.b, gt: G.t, gb: G.b };
+    if (!this._cur || this._drag) { this._cur = { ...this._tgt }; this._draw(); }
+    else this._kick();
   }
 
-  _startDrag(which, e) {
+  // Rails follow the real cover positions, eased so coarse updates still glide.
+  _kick() {
+    if (this._raf) return;
+    this._last = performance.now();
+    this._raf = requestAnimationFrame((n) => this._step(n));
+  }
+
+  _step(now) {
+    this._raf = 0;
+    const dt = Math.min(0.1, (now - this._last) / 1000);
+    this._last = now;
+    const k = 1 - Math.exp(-dt / 0.2);
+    let busy = false;
+    for (const key of ["at", "ab", "gt", "gb"]) {
+      const diff = this._tgt[key] - this._cur[key];
+      if (Math.abs(diff) > 0.05) { this._cur[key] += diff * k; busy = true; } else this._cur[key] = this._tgt[key];
+    }
+    this._draw();
+    if (busy) this._kick();
+  }
+
+  _draw() {
+    const c = this._cur, E = this._el;
+    const topY = (v) => FR.y + TRAVEL * v / 100;
+    const botY = (v) => FR.y + FR.h - TRAVEL * v / 100;
+    const yt = topY(c.at), yb = botY(c.ab);
+    E.rt.setAttribute("y", yt.toFixed(2));
+    E.rb.setAttribute("y", (yb - BB).toFixed(2));
+    const f0 = yt + HR, fh = Math.max(0, yb - BB - f0);
+    [E.fab, E.pleat].forEach((el) => { el.setAttribute("y", f0.toFixed(2)); el.setAttribute("height", fh.toFixed(2)); });
+    const kty = topY(c.gt) + HR / 2, kby = botY(c.gb) - BB / 2;
+    E.kt.setAttribute("transform", `translate(${VB / 2 - KNOB_DX} ${kty.toFixed(2)})`);
+    E.kb.setAttribute("transform", `translate(${VB / 2 + KNOB_DX} ${kby.toFixed(2)})`);
+    const line = (el, y, show) => { el.style.display = show ? "" : "none"; if (show) el.setAttribute("d", `M${FR.x + 4} ${y.toFixed(2)} H${FR.x + FR.w - 4}`); };
+    line(E.tlt, kty, Math.abs(c.gt - c.at) > 1 && !this._drag);
+    line(E.tlb, kby, Math.abs(c.gb - c.ab) > 1 && !this._drag);
+  }
+
+  _onDown(e) {
+    if (e.button > 0) return;
+    const r = this._svg.getBoundingClientRect();
+    const vy = (ev) => (ev.clientY - r.top) / r.height * VB;
+    const vx = (e.clientX - r.left) / r.width * VB;
+    const g = this._pos();
+    const kt = FR.y + TRAVEL * Math.max(0, Math.min(100, g.t)) / 100 + HR / 2;
+    const kb = FR.y + FR.h - TRAVEL * Math.max(0, Math.min(100 - g.t, g.b)) / 100 - BB / 2;
+    const hit = e.target.closest && e.target.closest("[data-rail]");
+    const y0 = vy(e);
+    const dt = Math.abs(y0 - kt), db = Math.abs(y0 - kb);
+    const which = hit ? hit.dataset.rail : (Math.abs(dt - db) < 1 ? (vx < VB / 2 ? "t" : "b") : (dt < db ? "t" : "b"));
     e.preventDefault();
-    const el = e.currentTarget;
+    const el = this._ctl;
     el.setPointerCapture(e.pointerId);
-    const a = this._pos();
-    this._drag = { t: Math.round(a.t), b: Math.round(a.b) };
-    this.shadowRoot.querySelector("ha-card").classList.add("drag");
+    const start = this._pos();
+    const base = { t: Math.round(start.t), b: Math.round(start.b) };
+    let moved = false;
     const mv = (ev) => {
-      const r = this._win.getBoundingClientRect();
-      const y = Math.min(100, Math.max(0, (ev.clientY - r.top) / r.height * 100));
-      const d = this._drag;
-      if (!d) return;
-      if (which === "t") d.t = Math.round(Math.min(y, 100 - d.b));
-      else d.b = Math.round(Math.min(100 - y, 100 - d.t));
+      if (!moved && Math.abs(ev.clientY - e.clientY) < 4) return;
+      if (!moved) { moved = true; this._drag = { ...base }; el.classList.add("dragging"); }
+      const y = vy(ev), d = this._drag;
+      if (which === "t") d.t = Math.round(Math.max(0, Math.min(100 - d.b, (y - HR / 2 - FR.y) / TRAVEL * 100)));
+      else d.b = Math.round(Math.max(0, Math.min(100 - d.t, (FR.y + FR.h - BB / 2 - y) / TRAVEL * 100)));
       this._update();
     };
     const up = () => {
       el.removeEventListener("pointermove", mv);
       el.removeEventListener("pointerup", up);
       el.removeEventListener("pointercancel", up);
-      this.shadowRoot.querySelector("ha-card").classList.remove("drag");
+      el.classList.remove("dragging");
       const d = this._drag;
       this._drag = null;
       if (!d) return;
@@ -357,15 +450,16 @@ class DualShadeTile extends HTMLElement {
         :host{display:block;height:100%}
         ha-card{height:100%;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:0;padding:0;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation}
         ha-card:active{opacity:.85}
-        ha-card.dark .mini{background:linear-gradient(180deg,#3a5675,#243a52)}
+        ha-card.dark .mini{background:linear-gradient(180deg,#1a2140,#2c5490)}
+        ha-card.dark .mini .f{background:#5a6069;border-color:#858e99}
         .main{display:flex;align-items:center;gap:10px;width:100%;min-width:0;padding:10px;box-sizing:border-box}
         .btns{display:flex;gap:8px;width:100%;padding:0 12px 12px;box-sizing:border-box}
         .tb{flex:1;height:42px;padding:0;border:none;border-radius:12px;background:rgba(var(--rgb-primary-text-color,0,0,0),.06);color:var(--primary-text-color);display:flex;align-items:center;justify-content:center;cursor:pointer}
         .tb ha-icon{--mdc-icon-size:20px}
         .tb:active{transform:scale(.94)}
         .ico{flex:none;width:36px;height:36px;border-radius:50%;background:rgba(var(--rgb-primary-text-color,0,0,0),.06);display:flex;align-items:center;justify-content:center}
-        .mini{position:relative;width:18px;height:22px;border-radius:3px;overflow:hidden;background:linear-gradient(180deg,#e3f1fc,#9ccbf0)}
-        .mini .f{position:absolute;left:0;right:0;transition:top .6s linear,height .6s linear;background:color-mix(in srgb,var(--primary-text-color,#000) 12%,var(--card-background-color,#fff));border-top:1.5px solid color-mix(in srgb,var(--primary-text-color,#000) 25%,var(--card-background-color,#fff));border-bottom:1.5px solid color-mix(in srgb,var(--primary-text-color,#000) 25%,var(--card-background-color,#fff));box-sizing:border-box}
+        .mini{position:relative;width:18px;height:22px;border-radius:3px;overflow:hidden;background:linear-gradient(180deg,#9ed3f6,#3f97e6)}
+        .mini .f{position:absolute;left:0;right:0;transition:top .6s linear,height .6s linear;background:#e1e1e1;border-top:1.5px solid #bdbdbd;border-bottom:1.5px solid #bdbdbd;box-sizing:border-box}
         .txt{min-width:0;display:flex;flex-direction:column}
         .n{font-size:var(--ha-font-size-m,14px);font-weight:500;color:var(--primary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
         .s{font-size:var(--ha-font-size-s,12px);color:var(--secondary-text-color);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
